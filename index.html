@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Rastreador - 5 Perfis Cloud</title>
+    <style>
+        :root {
+            --bg-main: #0d1117;
+            --bg-card: #161b22;
+            --accent: #58a6ff;
+            --text: #c9d1d9;
+            --success: #2ea44f;
+            --danger: #da3637;
+            --border: #30363d;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: var(--accent);
+            text-align: center;
+            margin-bottom: 5px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #8b949e;
+            margin-bottom: 25px;
+        }
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        input, select, button {
+            background: var(--bg-main);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 10px;
+            border-radius: 6px;
+            margin: 5px 0;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        button {
+            background: var(--success);
+            cursor: pointer;
+            font-weight: bold;
+            border: none;
+        }
+        button.secondary {
+            background: var(--accent);
+            color: #fff;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            text-align: center;
+        }
+        .stat-box {
+            background: var(--bg-main);
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+        }
+        .stat-val {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--accent);
+        }
+        .item-list {
+            margin-top: 15px;
+        }
+        .item-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+        .badge {
+            background: #21262d;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            border: 1px solid var(--border);
+        }
+    </style>
+
+    <!-- Biblioteca oficial do Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>🎬 Rastreador Pessoal Cloud</h1>
+        <div class="subtitle">Sincronizado na nuvem para até 5 perfis</div>
+        
+        <!-- Seletor de Perfil Ativo -->
+        <div class="card" style="border-color: var(--accent);">
+            <h2>👤 Alterar Perfil Ativo</h2>
+            <select id="profileSelect" onchange="changeProfile()">
+                <option value="1">Usuário 1</option>
+                <option value="2">Usuário 2</option>
+                <option value="3">Usuário 3</option>
+                <option value="4">Usuário 4</option>
+                <option value="5">Usuário 5</option>
+            </select>
+        </div>
+
+        <div class="card">
+            <h2>📊 Estatísticas de: <span id="currentProfileName" style="color: var(--accent);">Usuário 1</span></h2>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="stat-val" id="totalMinutes">0</div>
+                    <div>Minutos Assistidos</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-val" id="totalPlays">0</div>
+                    <div>Visualizações Totais</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>➕ Adicionar ao Catálogo Geral</h2>
+            <input type="text" id="title" placeholder="Nome do Filme ou Série">
+            <select id="type">
+                <option value="Filme">Filme</option>
+                <option value="Série">Série</option>
+            </select>
+            <input type="number" id="duration" placeholder="Duração Média (minutos)">
+            <button onclick="addItem()">Salvar Item</button>
+        </div>
+
+        <div class="card">
+            <h2>🍿 Registrar Novo "Check-in"</h2>
+            <select id="itemSelect"></select>
+            <input type="number" id="season" placeholder="Temporada (opcional para série)">
+            <input type="number" id="episode" placeholder="Episódio (opcional para série)">
+            <button class="secondary" onclick="addPlay()">Marcar como Visto</button>
+        </div>
+
+        <div class="card">
+            <h2>⏳ Linha do Tempo Geral (Nuvem)</h2>
+            <div class="item-list" id="historyLog"></div>
+        </div>
+    </div>
+
+    <script>
+        // ATENÇÃO: Substitua os dados abaixo pelos dados do seu painel do Supabase
+        const SUPABASE_URL = https://kqakkmbrkusuvzwyuvyl.supabase.co;
+        const SUPABASE_KEY = sb_publishable_dlon4dvxtPpg-_DnloguSA_H4et1ffH;
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let catalog = [];
+        let history = [];
+        let currentProfile = 1;
+
+        // Puxa as informações assim que a página é aberta
+        window.onload = async () => {
+            await pullData();
+        };
+
+        // Lê os dados direto do banco na nuvem
+        async function pullData() {
+            const { data: catData, error: catErr } = await supabase
+                .from('catalog')
+                .select('*');
+            if (!catErr) catalog = catData || [];
+
+            const { data: histData, error: histErr } = await supabase
+                .from('watch_history')
+                .select('*')
+                .order('watched_at', { ascending: false });
+            if (!histErr) history = histData || [];
+
+            renderAll();
+        }
+
+        function changeProfile() {
+            currentProfile = parseInt(document.getElementById('profileSelect').value);
+            document.getElementById('currentProfileName').innerText = "Usuário " + currentProfile;
+            renderAll();
+        }
+
+        function renderAll() {
+            // Atualiza dropdown de seleção de itens
+            const select = document.getElementById('itemSelect');
+            select.innerHTML = catalog.map(i => `<option value="${i.id}">${i.title} (${i.type})</option>`).join('');
+
+            // Filtra e calcula estatísticas para o usuário atual
+            let totalMin = 0;
+            let userPlaysCount = 0;
+            
+            history.forEach(h => {
+                if (parseInt(h.perfil_id) === currentProfile) {
+                    userPlaysCount++;
+                    const item = catalog.find(c => c.id === h.item_id);
+                    if(item) totalMin += parseInt(item.duration_minutes || 0);
+                }
+            });
+            
+            document.getElementById('totalMinutes').innerText = totalMin;
+            document.getElementById('totalPlays').innerText = userPlaysCount;
+
+            // Renderiza o histórico geral com marcações de quem assistiu
+            const log = document.getElementById('historyLog');
+            log.innerHTML = history.map(h => {
+                const item = catalog.find(c => c.id === h.item_id);
+                if(!item) return '';
+                const detail = item.type === 'Série' ? `(T${h.season} : E${h.episode})` : '';
+                return `<div class="item-row">
+                    <div>
+                        <span class="badge" style="color: var(--accent);">U${h.perfil_id}</span>
+                        <strong>${item.title}</strong> ${detail}
+                    </div>
+                    <div style="font-size:12px; color:#8b949e;">${new Date(h.watched_at).toLocaleString('pt-BR')}</div>
+                </div>`;
+            }).join('');
+        }
+
+        // Salva filme/série na nuvem
+        async function addItem() {
+            const title = document.getElementById('title').value;
+            const type = document.getElementById('type').value;
+            const duration = document.getElementById('duration').value;
+            if(!title || !duration) return alert('Preencha os campos!');
+
+            const { error } = await supabase
+                .from('catalog')
+                .insert([{ title, type, duration_minutes: parseInt(duration) }]);
+
+            if (error) {
+                alert('Erro ao salvar no catálogo: ' + error.message);
+            } else {
+                document.getElementById('title').value = '';
+                document.getElementById('duration').value = '';
+                await pullData();
+            }
+        }
+
+        // Salva visualização (check-in) na nuvem
+        async function addPlay() {
+            const itemId = parseInt(document.getElementById('itemSelect').value);
+            const season = document.getElementById('season').value || null;
+            const episode = document.getElementById('episode').value || null;
+            if(!itemId) return alert('Cadastre algo no catálogo primeiro!');
+
+            const { error } = await supabase
+                .from('watch_history')
+                .insert([{
+                    item_id: itemId,
+                    perfil_id: currentProfile,
+                    season: season ? parseInt(season) : null,
+                    episode: episode ? parseInt(episode) : null
+                }]);
+
+            if (error) {
+                alert('Erro ao registrar visualização: ' + error.message);
+            } else {
+                document.getElementById('season').value = '';
+                document.getElementById('episode').value = '';
+                await pullData();
+            }
+        }
+    </script>
+</body>
+</html>
